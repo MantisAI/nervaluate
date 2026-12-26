@@ -25,7 +25,7 @@ class ConllLoader(DataLoader):
 
         result: List[List[Entity]] = []
         # Strip trailing whitespace and newlines to avoid empty documents
-        documents = data.rstrip().split("\n\n")
+        documents = data.replace("\r\n", "\n").replace("\r", "\n").rstrip().split("\n\n")
 
         for doc in documents:
             if not doc.strip():

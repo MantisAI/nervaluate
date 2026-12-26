@@ -197,3 +197,13 @@ def test_loader_with_invalid_data():
 
     with pytest.raises(Exception):
         DictLoader().load([[{"invalid": "data"}]])
+
+
+@pytest.mark.parametrize("newline", ["\r\n", "\r"])
+def test_conll_line_endings(newline: str) -> None:
+    text = "A\tB-ORG\nB\tI-ORG\n\nC\tO\nD\tB-PER\n"
+    loader = ConllLoader()
+    expected = loader.load(text)
+    assert len(expected) == 2
+    assert loader.load(text.replace("\n", newline)) == expected
+    assert loader.load(text.replace("\n", newline, 1)) == expected
