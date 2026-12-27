@@ -1399,3 +1399,40 @@ def test_multiple_entities_with_min_overlap():
     assert result.partial == 1  # Only the ORG entity has sufficient overlap (60% > 50%)
     assert result.spurious == 2  # PER entity (40% < 50%) and LOC entity (no overlap)
     assert result.missed == 1  # First true entity (PER) not sufficiently matched
+
+
+@pytest.mark.parametrize("strategy", [StrictEvaluation(), ExactEvaluation(), PartialEvaluation()])
+@pytest.mark.parametrize("exact_index", [0, 1])
+def test_exact_prediction_takes_precedence_over_nested_span(strategy, exact_index):
+    gold = Entity("ORG", 3, 7)
+    predictions = [Entity("ORG", 4, 6)]
+    predictions.insert(exact_index, gold)
+
+    result, indices = strategy.evaluate([gold], predictions, ["ORG"], instance_index=2)
+
+    assert result.correct == 1
+    assert result.spurious == 1
+    assert result.f1 == pytest.approx(2 / 3)
+    assert indices.correct_indices == [(2, exact_index)]
+    assert indices.spurious_indices == [(2, 1 - exact_index)]
+
+
+def test_strict_match_reserves_the_correct_label():
+    gold = Entity("ORG", 3, 7)
+    predictions = [Entity("LOC", 3, 7), gold]
+
+    _, strict = StrictEvaluation().evaluate([gold], predictions, ["ORG", "LOC"])
+    _, exact = ExactEvaluation().evaluate([gold], predictions, ["ORG", "LOC"])
+
+    assert strict.correct_indices == [(0, 1)]
+    assert exact.correct_indices == [(0, 0)]
+
+
+def test_duplicate_prediction_does_not_displace_a_second_exact_match():
+    outer = Entity("ORG", 3, 7)
+    inner = Entity("ORG", 4, 6)
+    result, indices = StrictEvaluation().evaluate([outer, inner], [outer, outer, inner], ["ORG"])
+
+    assert result.correct == 2
+    assert indices.correct_indices == [(0, 0), (0, 2)]
+    assert indices.spurious_indices == [(0, 1)]
