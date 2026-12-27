@@ -1,7 +1,28 @@
 from abc import ABC, abstractmethod
-from typing import List, Tuple
+from collections import Counter
+from typing import Iterator, List, Tuple
 
 from .entities import Entity, EvaluationResult, EvaluationIndices
+
+
+def _exact_matches_first(
+    true_entities: List[Entity], pred_entities: List[Entity], *, match_label: bool
+) -> Iterator[Tuple[int, Entity]]:
+    """Reserve each available exact match before assigning weaker overlaps."""
+
+    def key(entity: Entity) -> Tuple[int, int, str]:
+        return entity.start, entity.end, entity.label if match_label else ""
+
+    remaining = Counter(key(entity) for entity in true_entities)
+    deferred = []
+    for pred_idx, pred in enumerate(pred_entities):
+        pred_key = key(pred)
+        if remaining[pred_key]:
+            remaining[pred_key] -= 1
+            yield pred_idx, pred
+        else:
+            deferred.append((pred_idx, pred))
+    yield from deferred
 
 
 class EvaluationStrategy(ABC):
@@ -88,7 +109,7 @@ class StrictEvaluation(EvaluationStrategy):
         indices = EvaluationIndices()
         matched_true = set()
 
-        for pred_idx, pred in enumerate(pred_entities):
+        for pred_idx, pred in _exact_matches_first(true_entities, pred_entities, match_label=True):
             found_match = False
             found_incorrect = False
 
@@ -147,7 +168,7 @@ class PartialEvaluation(EvaluationStrategy):
         indices = EvaluationIndices()
         matched_true = set()
 
-        for pred_idx, pred in enumerate(pred_entities):
+        for pred_idx, pred in _exact_matches_first(true_entities, pred_entities, match_label=False):
             found_match = False
             found_partial = False
 
@@ -205,7 +226,6 @@ class EntityTypeEvaluation(EvaluationStrategy):
     closest boundaries (minimum sum of start and end offset differences), so which true entity
     is considered "missed" may differ from list order.
     """
-
 
     def evaluate(
         self, true_entities: List[Entity], pred_entities: List[Entity], tags: List[str], instance_index: int = 0
@@ -285,7 +305,7 @@ class ExactEvaluation(EvaluationStrategy):
         indices = EvaluationIndices()
         matched_true = set()
 
-        for pred_idx, pred in enumerate(pred_entities):
+        for pred_idx, pred in _exact_matches_first(true_entities, pred_entities, match_label=False):
             found_match = False
             found_incorrect = False
 
