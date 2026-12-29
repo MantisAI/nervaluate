@@ -4,6 +4,8 @@ Changelog
 
 (unreleased)
 ------------
+- Fix(evaluator): infer input format across empty documents.
+  [linhongyu510]
 - Adding tests + updating README.md. [David S. Batista]
 - Fix partial and ent_type precision/recall when merging multi-document
   results. [David S. Batista]
