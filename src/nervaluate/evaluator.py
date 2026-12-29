@@ -56,10 +56,11 @@ class Evaluator:
             if isinstance(true, str):
                 loader = "conll"
             elif isinstance(true, list) and true and isinstance(true[0], list):
-                if isinstance(true[0][0], dict):
-                    loader = "dict"
-                else:
-                    loader = "list"
+                # A document can have no annotated entities. Look at predictions
+                # too when every reference document is empty, without dropping
+                # documents or changing the indices reported by the strategies.
+                first = next((doc[0] for docs in (true, pred) for doc in docs if doc), None)
+                loader = "dict" if isinstance(first, dict) else "list"
             else:
                 raise ValueError("Could not infer loader from input type")
 
