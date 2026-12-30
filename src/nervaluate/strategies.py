@@ -204,8 +204,8 @@ class EntityTypeEvaluation(EvaluationStrategy):
     When multiple true entities of the same label overlap a prediction, the match is chosen by
     closest boundaries (minimum sum of start and end offset differences), so which true entity
     is considered "missed" may differ from list order.
+    Assign same-label matches before counting any wrong-label overlaps as incorrect.
     """
-
 
     def evaluate(
         self, true_entities: List[Entity], pred_entities: List[Entity], tags: List[str], instance_index: int = 0
@@ -214,45 +214,40 @@ class EntityTypeEvaluation(EvaluationStrategy):
         indices = EvaluationIndices()
         matched_true = set()
 
+        unmatched_predictions = []
         for pred_idx, pred in enumerate(pred_entities):
-            found_match = False
-            found_incorrect = False
-            current_match_boundaries_distance = None
-
+            best_idx = None
+            best_distance = float("inf")
             for true_idx, true in enumerate(true_entities):
-                if true_idx in matched_true:
+                if true_idx in matched_true or pred.label != true.label:
                     continue
-
-                # Check for sufficient overlap with min threshold
                 if self._has_sufficient_overlap(pred, true):
-                    boundaries_distance = self._calculate_boundaries_distance(pred, true)
-                    if pred.label == true.label:
-                        if (
-                            current_match_boundaries_distance is None
-                            or boundaries_distance < current_match_boundaries_distance
-                        ):
-                            correct_true_idx = true_idx
-                            correct_pred_idx = pred_idx
-                            current_match_boundaries_distance = boundaries_distance
-                            found_match = True
+                    distance = self._calculate_boundaries_distance(pred, true)
+                    if distance < best_distance:
+                        best_idx = true_idx
+                        best_distance = distance
 
-                    elif not found_incorrect:
-                        incorrect_true_idx = true_idx
-                        incorrect_pred_idx = pred_idx
-                        found_incorrect = True
-
-            if found_match:
-                result.correct += 1
-                indices.correct_indices.append((instance_index, correct_pred_idx))
-                matched_true.add(correct_true_idx)
+            if best_idx is None:
+                unmatched_predictions.append(pred_idx)
             else:
-                if found_incorrect:
+                result.correct += 1
+                indices.correct_indices.append((instance_index, pred_idx))
+                matched_true.add(best_idx)
+
+        # An earlier wrong-label overlap must not consume a later correct match.
+        for pred_idx in unmatched_predictions:
+            pred = pred_entities[pred_idx]
+            for true_idx, true in enumerate(true_entities):
+                if true_idx in matched_true or pred.label == true.label:
+                    continue
+                if self._has_sufficient_overlap(pred, true):
                     result.incorrect += 1
-                    indices.incorrect_indices.append((instance_index, incorrect_pred_idx))
-                    matched_true.add(incorrect_true_idx)
-                else:
-                    result.spurious += 1
-                    indices.spurious_indices.append((instance_index, pred_idx))
+                    indices.incorrect_indices.append((instance_index, pred_idx))
+                    matched_true.add(true_idx)
+                    break
+            else:
+                result.spurious += 1
+                indices.spurious_indices.append((instance_index, pred_idx))
 
         for true_idx, true in enumerate(true_entities):
             if true_idx not in matched_true:

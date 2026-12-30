@@ -309,6 +309,35 @@ class TestStrictEvaluation:
 class TestEntityTypeEvaluation:
     """Test cases for entity type evaluation strategy."""
 
+    @pytest.mark.parametrize("reverse_true", [False, True])
+    @pytest.mark.parametrize("reverse_pred", [False, True])
+    def test_wrong_label_cannot_claim_a_correct_overlap(self, reverse_true, reverse_pred):
+        true = [Entity("PER", 0, 2), Entity("ORG", 3, 5)]
+        pred = [Entity("ORG", 1, 3), Entity("PER", 5, 7)]
+        if reverse_true:
+            true.reverse()
+        if reverse_pred:
+            pred.reverse()
+
+        result, indices = EntityTypeEvaluation().evaluate(true, pred, ["PER", "ORG"], instance_index=7)
+
+        assert (result.correct, result.incorrect, result.missed, result.spurious) == (1, 0, 1, 1)
+        assert result.f1 == 0.5
+        assert indices.correct_indices == [(7, 1 if reverse_pred else 0)]
+        assert indices.incorrect_indices == []
+        assert indices.missed_indices == [(7, 1 if reverse_true else 0)]
+        assert indices.spurious_indices == [(7, 0 if reverse_pred else 1)]
+
+    def test_wrong_label_can_match_another_remaining_overlap(self):
+        true = [Entity("PER", 0, 1), Entity("ORG", 2, 3)]
+        pred = [Entity("LOC", 1, 2), Entity("PER", 0, 0)]
+
+        result, indices = EntityTypeEvaluation().evaluate(true, pred, ["PER", "ORG", "LOC"], instance_index=7)
+
+        assert (result.correct, result.incorrect, result.missed, result.spurious) == (1, 1, 0, 0)
+        assert indices.correct_indices == [(7, 1)]
+        assert indices.incorrect_indices == [(7, 0)]
+
     def test_perfect_match(self, base_sequence):
         """Test case: Perfect match of all entities."""
         true = create_entities_from_bio(base_sequence)
